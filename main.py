@@ -262,7 +262,7 @@ def get_notifications(db: Session = Depends(get_db)) -> dict[int, str]:
     challenge_age = int(time.time()) - current_challenge.created_at
     
     notifications = {}
-    for validator_index in range(11):  # 0 to 10 inclusive
+    for validator_index in range(10):  # 0 to 9 inclusive
         validator_index = str(validator_index)
         if challenge_age < fourteen_days_seconds:
             notifications[validator_index] = ""
