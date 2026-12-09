@@ -2,7 +2,9 @@
 #
 # Needs chia + chia_rs, so it builds on the CLI image (chia-dev-tools installed).
 # main.py reads config.json and data.db from the working directory.
-ARG CLI_IMAGE=ghcr.io/warpdotgreen/cli:master
+# Pinned to the multi-arch (amd64 + arm64) CLI image built by warpdotgreen/cli#29,
+# so this image does not depend on (or change with) cli:master, which validators use.
+ARG CLI_IMAGE=ghcr.io/warpdotgreen/cli@sha256:12663bf4b6d10c1321100842e3b4049c1779341ecbbcf326626f24eb04684c1e
 FROM ${CLI_IMAGE}
 
 COPY requirements.txt /srv/attestations-api/requirements.txt
