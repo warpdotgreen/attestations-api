@@ -162,8 +162,7 @@ Go through every item. Each one ends up in the output as a finding or as an expl
 ### K. Docs
 
 - `AGENTS.md` updated if commands, endpoints, env vars, invariants or the validator count
-  changed? `README.md` (which still says challenges rotate weekly on Wednesday) made no more
-  stale than it is?
+  changed? `README.md` made no more stale than it is?
 - If a signature format or the validator flow changed, is a matching change needed in the
   `docs` repo (`validators/attestations.md`) and the `cli` repo? Name the follow-ups.
 
