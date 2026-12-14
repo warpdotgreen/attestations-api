@@ -157,11 +157,12 @@ in sync.
    (`get_attestation` then `create_attestation`); there is no unique constraint.
 7. **SQLite + lazy rotation means single instance.** Do not assume it is safe to run multiple
    replicas or workers against one `data.db`.
-8. **Malformed input currently yields 500, not 400**: a non-integer index
-   (`int(attestation.split("-")[0])` is outside the `try`), a Chia signature that is not
-   96 bytes (`G2Element.from_bytes`), and an EVM signature that is not 65 bytes
-   (`recover_message`). If you touch `post_attestation`, keep verification strict and make
-   failures a 400; never turn an exception into acceptance.
+8. **Malformed input yields 400.** `post_attestation` rejects a non-integer index and a
+   signature of the wrong length (Chia 96 bytes, EVM 65 bytes) before verifying. A
+   correctly sized signature that is not a valid encoding (e.g. bytes that are not a G2
+   point, or an EVM `v` outside 27/28/0/1) can still raise inside the verifier and return 500. If you touch
+   `post_attestation`, keep verification strict and make failures a 400; never turn an
+   exception into acceptance.
 9. **CORS is wide open** (`allow_origins=["*"]`) and there is no auth or rate limiting; any
    request can trigger challenge rotation and outbound RPC calls. Endpoints must stay safe to
    expose publicly.

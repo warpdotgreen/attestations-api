@@ -148,7 +148,10 @@ def post_attestation(request: AttestationCreationRequest, db: Session = Depends(
     attestation = request.attestation
     chain = request.chain_type
 
-    validator_index = int(attestation.split("-")[0])
+    try:
+        validator_index = int(attestation.split("-")[0])
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid validator index")
     try:
         actual_sig = bytes.fromhex(attestation.split("-")[-1])
     except:
@@ -156,9 +159,14 @@ def post_attestation(request: AttestationCreationRequest, db: Session = Depends(
 
     if validator_index < 0 or validator_index >= len(config["xch_cold_keys"]):
         raise HTTPException(status_code=400, detail="Invalid validator index")
-    
+
     if chain not in ["evm", "chia"]:
         raise HTTPException(status_code=400, detail="Invalid chain type")
+
+    # BLS G2 signatures are 96 bytes and EVM (r, s, v) signatures are 65 bytes;
+    # any other length can never verify, so reject it before verification.
+    if len(actual_sig) != (96 if chain == "chia" else 65):
+        raise HTTPException(status_code=400, detail="Invalid signature")
 
     current_challenge = get_current_challenge(db)
     if not current_challenge:
