@@ -117,8 +117,9 @@ in sync.
   full-node-style RPC accepting `POST /get_blockchain_state` and
   `POST /get_block_record_by_height` (coinset.org works; the calls were switched from GET to
   POST for that; verified against `https://api.coinset.org`). If it is unset the URL becomes
-  `"None/..."` and challenge creation raises. There is no timeout, retry or error handling
-  around the calls.
+  `"None/..."` and challenge creation raises. Each call has a 30-second timeout
+  (`CHIA_RPC_TIMEOUT`); there is no retry or other error handling, so a slow or failing RPC
+  makes the triggering request return 500 without writing a challenge row.
 - `ATTESTATIONS_CONFIG` (Docker only): path copied to `/data/config.json` by the entrypoint
   on every start. Defaults to the `config.json` baked into the image.
 - `config.json` and `data.db` are resolved **relative to the working directory**, not the

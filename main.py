@@ -33,16 +33,19 @@ def get_db():
     finally:
         db.close()
 
+# Seconds to wait on each Chia RPC call, so a stalled RPC fails the request instead of hanging it.
+CHIA_RPC_TIMEOUT = 30
+
 def get_period_challenge() -> Tuple[str, str]:
     chia_rpc_url = os.environ.get("CHIA_RPC_URL")
-    blockchain_state = requests.post(f"{chia_rpc_url}/get_blockchain_state").json()
+    blockchain_state = requests.post(f"{chia_rpc_url}/get_blockchain_state", timeout=CHIA_RPC_TIMEOUT).json()
 
     peak_height = blockchain_state["blockchain_state"]["peak"]["height"]
 
-    block_record_one = requests.post(f"{chia_rpc_url}/get_block_record_by_height", json={"height": peak_height - 64}).json()
+    block_record_one = requests.post(f"{chia_rpc_url}/get_block_record_by_height", json={"height": peak_height - 64}, timeout=CHIA_RPC_TIMEOUT).json()
     challenge_source_height = block_record_one["block_record"]["prev_transaction_block_height"]
     
-    challenge_source = requests.post(f"{chia_rpc_url}/get_block_record_by_height", json={"height": challenge_source_height}).json()
+    challenge_source = requests.post(f"{chia_rpc_url}/get_block_record_by_height", json={"height": challenge_source_height}, timeout=CHIA_RPC_TIMEOUT).json()
     challenge = challenge_source["block_record"]["header_hash"][2:]
     proof = f"See https://xchscan.com/blocks/{challenge_source_height} or https://www.spacescan.io/block/{challenge_source_height} and check the header hash of block #{challenge_source_height}"
     
