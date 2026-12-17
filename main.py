@@ -50,7 +50,13 @@ def get_period_challenge() -> Tuple[str, str]:
 
 def get_current_challenge(db: Session) -> Challenge:
     current_challenge = get_most_recent_challenge(db)
-    if not current_challenge or (current_challenge.week <= 12 and int(time.time()) - current_challenge.created_at >= 7 * 24 * 60 * 60) or int(time.time()) - current_challenge.created_at >= 28 * 24 * 60 * 60:
+    if not current_challenge:
+        # Empty database (fresh start): open the first period. FIRST_CHALLENGE_WEEK lets a
+        # fresh database continue the period numbering of a previous one.
+        new_challenge, time_proof = get_period_challenge()
+        first_week = int(os.environ.get("FIRST_CHALLENGE_WEEK", "1"))
+        return create_challenge(db, first_week, new_challenge, time_proof)
+    if (current_challenge.week <= 12 and int(time.time()) - current_challenge.created_at >= 7 * 24 * 60 * 60) or int(time.time()) - current_challenge.created_at >= 28 * 24 * 60 * 60:
         new_challenge, time_proof = get_period_challenge()
         increment = 1 if current_challenge.week <= 12 else 4
         current_challenge = create_challenge(db, current_challenge.week + increment,new_challenge, time_proof)
@@ -228,6 +234,15 @@ def get_overview(db: Session = Depends(get_db)) -> OverviewResponse:
         week_challenge = next((c for c in challenges if c.week == week), None)
         week_attestations = [a for a in attestations if a.week == week]
 
+        if week_challenge is None:
+            # No challenge for this period (e.g. before a fresh start).
+            week_infos.append(WeekInfo(
+                week_name=week_name,
+                challenge_info=None,
+                attestations=[]
+            ))
+            continue
+
         week_infos.append(WeekInfo(
             week_name=week_name,
             challenge_info=ChallengeResponse(
@@ -262,7 +277,7 @@ def get_notifications(db: Session = Depends(get_db)) -> dict[int, str]:
     challenge_age = int(time.time()) - current_challenge.created_at
     
     notifications = {}
-    for validator_index in range(10):  # 0 to 9 inclusive
+    for validator_index in range(len(config["xch_cold_keys"])):
         validator_index = str(validator_index)
         if challenge_age < fourteen_days_seconds:
             notifications[validator_index] = ""
