@@ -151,9 +151,10 @@ in sync.
 4. **No migrations.** Schema is created with `Base.metadata.create_all`, which never alters
    existing tables. Changing a model requires a manual migration of the production `data.db`.
 5. **`week` semantics are load-bearing.** `challenges.week` is the primary key and the join
-   key for attestations. `/overview` returns `challenge_info: null` for an expected week with
-   no challenge row (e.g. before a fresh start); changing the 1/4 stepping still breaks the
-   mapping between periods and rows.
+   key for attestations. `/overview` looks up the challenge row for each expected week and
+   returns `challenge_info: null` for a week with no row (a gap in the sequence, or one
+   older than the 32-week lookback). Changing the 1/4 stepping without updating
+   `/overview` silently produces those null entries.
 6. **One attestation per (validator, week, chain)** is enforced in application code only
    (`get_attestation` then `create_attestation`); there is no unique constraint.
 7. **SQLite + lazy rotation means single instance.** Do not assume it is safe to run multiple

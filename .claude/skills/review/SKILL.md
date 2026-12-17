@@ -58,8 +58,9 @@ Go through every item. Each one ends up in the output as a finding or as an expl
   unless explicitly requested by a maintainer.
 - Are the two lists the same length? Are EVM addresses EIP-55 checksummed (the code compares
   with `==`)? Are Chia keys 48-byte hex without `0x`?
-- If the validator count changed, was `range(10)` in `get_notifications` updated too (and any
-  other hard-coded count)? Commit `e48c1ab` had to change both.
+- If the validator count changed, does every place still derive it from
+  `len(config["xch_cold_keys"])` (no new hard-coded count like the old `range(10)` in
+  `get_notifications`, which commit `e48c1ab` had to edit by hand)?
 - Does the PR say who authorised the key/address change? Flag any config change that is not
   the stated purpose of the PR.
 - Nothing secret added to `config.json`, `.env.example`, the Dockerfile or the workflow.
@@ -70,12 +71,12 @@ Go through every item. Each one ends up in the output as a finding or as an expl
   increments intact, or changed consistently with `/overview`'s `week_offset` stepping
   (`week <= 13`) and `week_name` logic (`week <= 12`)? Walk through weeks 11, 12, 13, 17 by
   hand.
-- Does `/overview` still find a `Challenge` row for every week it iterates? It dereferences
-  `week_challenge.week` with no `None` check, and `get_challenges_last_28_weeks` only looks
-  back 32 weeks.
-- Empty-database behaviour: `current_challenge.week` on `None` currently raises. Did the
-  change fix, preserve or worsen this? If a first-challenge path was added, what `week` does
-  it start at and does that match existing production data?
+- Does `/overview` still find a `Challenge` row for every week it iterates? A missing row is
+  reported as `challenge_info: null` (not a 500), and `get_challenges_last_28_weeks` only
+  looks back 32 weeks, so a stepping mismatch shows up as unexpected null entries.
+- Empty-database behaviour: with no `challenges` row, `get_current_challenge` creates week
+  `FIRST_CHALLENGE_WEEK` (env, default 1). Does the change preserve that, and does it never
+  restart the sequence on a database that already has rows?
 - Could two concurrent requests both create a challenge (duplicate `week` primary key, or two
   different challenges for one period)?
 - `get_period_challenge`: still derives the challenge from a finalized-enough block
