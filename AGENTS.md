@@ -24,8 +24,9 @@ Where it fits:
 
 ## Commands
 
-There is **no test suite, no linter config and no type checker** in this repo. CI
-(`.github/workflows/build.yml`) only builds the Docker image. Do not claim tests pass.
+There is a small pytest suite in `tests/` (fresh-start behaviour), no linter config and no
+type checker. CI (`.github/workflows/build.yml`) only builds the Docker image; it does not
+run the tests. Do not claim tests pass unless you ran them.
 
 Docker is the verified way to build and run (this is what CI and production use):
 
@@ -35,18 +36,18 @@ docker run --rm -p 127.0.0.1:8002:8002 \
   -e CHIA_RPC_URL=https://api.coinset.org attestations-api:dev   # verified (serves on :8002)
 ```
 
-That starts with an empty `data.db` inside the container, so every endpoint returns 500
-until a first `challenges` row exists (hazard 3). To persist or reuse a database, mount a
+That starts with an empty `data.db` inside the container; the first request opens period
+`FIRST_CHALLENGE_WEEK` (default 1) from `CHIA_RPC_URL`. To persist or reuse a database, mount a
 volume at `/data` that is writable by uid 10001.
 
 Image contents (verified): Python 3.11, chia-blockchain 2.2.1, chia_rs 0.4.1,
 chia-dev-tools 1.2.5, plus `requirements.txt`. The base image also ships `pytest` and
 `httpx`, so `fastapi.testclient.TestClient` works inside the container if you add tests
-(verified to run; it currently collects 0 tests):
+(verified to run):
 
 ```bash
 docker run --rm -v "$PWD:/src:ro" --entrypoint sh attestations-api:dev \
-  -c 'mkdir /tmp/w && cd /tmp/w && cp /src/config.json . && PYTHONPATH=/src python -m pytest /src -p no:cacheprovider'
+  -c 'mkdir /tmp/w && cd /tmp/w && cp /src/config.json . && PYTHONPATH=/src python -m pytest /src/tests -p no:cacheprovider'
 ```
 
 Importing `main` creates `data.db` in the working directory and reads `config.json` from it,
@@ -139,17 +140,19 @@ in sync.
    stored in `attestations.validator_index`. Never reorder or remove from the middle; only
    append or replace in place. The lists must have equal length (the bounds check only uses
    `len(config["xch_cold_keys"])`).
-2. **Validator count is duplicated.** `/notifications` hard-codes `range(10)`. Changing the
-   validator set means editing `config.json` *and* that loop (see commit `e48c1ab`).
-3. **Empty database is not handled.** With no `challenges` row, `get_current_challenge`
-   raises `AttributeError: 'NoneType' object has no attribute 'week'` and every endpoint
-   returns 500. A fresh deployment needs an existing `data.db` or a seeded first row.
+2. **Validator count comes from `config.json`.** `/notifications` iterates over
+   `len(config["xch_cold_keys"])`. Changing the validator set (as after the 2026-12-16 rekey,
+   which removed old 0, 6 and 8 and renumbered the rest 0-6) changes every index, so it goes
+   with a fresh `data.db`: old attestations name old indices.
+3. **Empty database opens the first period.** With no `challenges` row, `get_current_challenge`
+   creates one with `week = FIRST_CHALLENGE_WEEK` (env, default 1), so a fresh start can
+   continue the previous numbering (e.g. 133 after period 129).
 4. **No migrations.** Schema is created with `Base.metadata.create_all`, which never alters
    existing tables. Changing a model requires a manual migration of the production `data.db`.
 5. **`week` semantics are load-bearing.** `challenges.week` is the primary key and the join
-   key for attestations. `/overview` dereferences the challenge row for each expected week
-   without a `None` check, so a gap in the sequence (or changing the 1/4 stepping) turns
-   `/overview` into a 500.
+   key for attestations. `/overview` returns `challenge_info: null` for an expected week with
+   no challenge row (e.g. before a fresh start); changing the 1/4 stepping still breaks the
+   mapping between periods and rows.
 6. **One attestation per (validator, week, chain)** is enforced in application code only
    (`get_attestation` then `create_attestation`); there is no unique constraint.
 7. **SQLite + lazy rotation means single instance.** Do not assume it is safe to run multiple
