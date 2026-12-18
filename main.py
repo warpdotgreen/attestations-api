@@ -33,16 +33,19 @@ def get_db():
     finally:
         db.close()
 
+# Seconds to wait on each Chia RPC call, so a stalled RPC fails the request instead of hanging it.
+CHIA_RPC_TIMEOUT = 30
+
 def get_period_challenge() -> Tuple[str, str]:
     chia_rpc_url = os.environ.get("CHIA_RPC_URL")
-    blockchain_state = requests.post(f"{chia_rpc_url}/get_blockchain_state").json()
+    blockchain_state = requests.post(f"{chia_rpc_url}/get_blockchain_state", timeout=CHIA_RPC_TIMEOUT).json()
 
     peak_height = blockchain_state["blockchain_state"]["peak"]["height"]
 
-    block_record_one = requests.post(f"{chia_rpc_url}/get_block_record_by_height", json={"height": peak_height - 64}).json()
+    block_record_one = requests.post(f"{chia_rpc_url}/get_block_record_by_height", json={"height": peak_height - 64}, timeout=CHIA_RPC_TIMEOUT).json()
     challenge_source_height = block_record_one["block_record"]["prev_transaction_block_height"]
     
-    challenge_source = requests.post(f"{chia_rpc_url}/get_block_record_by_height", json={"height": challenge_source_height}).json()
+    challenge_source = requests.post(f"{chia_rpc_url}/get_block_record_by_height", json={"height": challenge_source_height}, timeout=CHIA_RPC_TIMEOUT).json()
     challenge = challenge_source["block_record"]["header_hash"][2:]
     proof = f"See https://xchscan.com/blocks/{challenge_source_height} or https://www.spacescan.io/block/{challenge_source_height} and check the header hash of block #{challenge_source_height}"
     
@@ -148,7 +151,10 @@ def post_attestation(request: AttestationCreationRequest, db: Session = Depends(
     attestation = request.attestation
     chain = request.chain_type
 
-    validator_index = int(attestation.split("-")[0])
+    try:
+        validator_index = int(attestation.split("-")[0])
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid validator index")
     try:
         actual_sig = bytes.fromhex(attestation.split("-")[-1])
     except:
@@ -156,9 +162,14 @@ def post_attestation(request: AttestationCreationRequest, db: Session = Depends(
 
     if validator_index < 0 or validator_index >= len(config["xch_cold_keys"]):
         raise HTTPException(status_code=400, detail="Invalid validator index")
-    
+
     if chain not in ["evm", "chia"]:
         raise HTTPException(status_code=400, detail="Invalid chain type")
+
+    # BLS G2 signatures are 96 bytes and EVM (r, s, v) signatures are 65 bytes;
+    # any other length can never verify, so reject it before verification.
+    if len(actual_sig) != (96 if chain == "chia" else 65):
+        raise HTTPException(status_code=400, detail="Invalid signature")
 
     current_challenge = get_current_challenge(db)
     if not current_challenge:

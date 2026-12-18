@@ -1,6 +1,6 @@
 # Attestations API
 
-This API is used to manage validator attestations. Each week on Wednesday, a new 32-byte challenge is chosen by looking at recent Chia blocks. Validators sign the challenge to prove they still have access to their private keys. A guide can be found [here](https://docs.warp.green/validators/attestations).
+This API is used to manage validator attestations. A new 32-byte challenge is chosen by looking at recent Chia blocks: weekly for weeks 1-12, then every 28 days. The new challenge is created on the first API request after the period ends. Validators sign the challenge to prove they still have access to their private keys. A guide can be found [here](https://docs.warp.green/validators/attestations).
 
 ## Install
 

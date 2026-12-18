@@ -117,8 +117,9 @@ in sync.
   full-node-style RPC accepting `POST /get_blockchain_state` and
   `POST /get_block_record_by_height` (coinset.org works; the calls were switched from GET to
   POST for that; verified against `https://api.coinset.org`). If it is unset the URL becomes
-  `"None/..."` and challenge creation raises. There is no timeout, retry or error handling
-  around the calls.
+  `"None/..."` and challenge creation raises. Each call has a 30-second timeout
+  (`CHIA_RPC_TIMEOUT`); there is no retry or other error handling, so a slow or failing RPC
+  makes the triggering request return 500 without writing a challenge row.
 - `ATTESTATIONS_CONFIG` (Docker only): path copied to `/data/config.json` by the entrypoint
   on every start. Defaults to the `config.json` baked into the image.
 - `config.json` and `data.db` are resolved **relative to the working directory**, not the
@@ -150,18 +151,20 @@ in sync.
 4. **No migrations.** Schema is created with `Base.metadata.create_all`, which never alters
    existing tables. Changing a model requires a manual migration of the production `data.db`.
 5. **`week` semantics are load-bearing.** `challenges.week` is the primary key and the join
-   key for attestations. `/overview` returns `challenge_info: null` for an expected week with
-   no challenge row (e.g. before a fresh start); changing the 1/4 stepping still breaks the
-   mapping between periods and rows.
+   key for attestations. `/overview` looks up the challenge row for each expected week and
+   returns `challenge_info: null` for a week with no row (a gap in the sequence, or one
+   older than the 32-week lookback). Changing the 1/4 stepping without updating
+   `/overview` silently produces those null entries.
 6. **One attestation per (validator, week, chain)** is enforced in application code only
    (`get_attestation` then `create_attestation`); there is no unique constraint.
 7. **SQLite + lazy rotation means single instance.** Do not assume it is safe to run multiple
    replicas or workers against one `data.db`.
-8. **Malformed input currently yields 500, not 400**: a non-integer index
-   (`int(attestation.split("-")[0])` is outside the `try`), a Chia signature that is not
-   96 bytes (`G2Element.from_bytes`), and an EVM signature that is not 65 bytes
-   (`recover_message`). If you touch `post_attestation`, keep verification strict and make
-   failures a 400; never turn an exception into acceptance.
+8. **Malformed input yields 400.** `post_attestation` rejects a non-integer index and a
+   signature of the wrong length (Chia 96 bytes, EVM 65 bytes) before verifying. A
+   correctly sized signature that is not a valid encoding (e.g. bytes that are not a G2
+   point, or an EVM `v` outside 27/28/0/1) can still raise inside the verifier and return 500. If you touch
+   `post_attestation`, keep verification strict and make failures a 400; never turn an
+   exception into acceptance.
 9. **CORS is wide open** (`allow_origins=["*"]`) and there is no auth or rate limiting; any
    request can trigger challenge rotation and outbound RPC calls. Endpoints must stay safe to
    expose publicly.
